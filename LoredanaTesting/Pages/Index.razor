@@ -1,0 +1,108 @@
+@page "/index"
+@using LoredanaTesting.Services
+@inject ApiNotesService Api
+
+<h3>Notes</h3>
+
+<input @bind="_newTitle" placeholder="Title" />
+<button @onclick="Add">Add</button>
+
+<input class="ms-3" @bind="_search" placeholder="Search" />
+<button class="ms-1" @onclick="() => Load(1)">Go</button>
+
+@if (_items is null)
+{
+    <p>Loading…</p>
+}
+else if (_items.Count == 0)
+{
+    <p>No notes.</p>
+}
+else
+{
+    <ul>
+        @foreach (var n in _items)
+        {
+            <li>
+                <input type="checkbox"
+                       checked="@n.Done"
+                       @onchange="async e => await Toggle(n.Id, (bool)e.Value!)" />
+                @if (_editId == n.Id)
+                {
+                    <input @bind="_editTitle" />
+                    <button @onclick="() => SaveTitle(n.Id)">Save</button>
+                    <button @onclick="CancelEdit">Cancel</button>
+                }
+                else
+                {
+                    <span class="ms-1">@n.Title (@n.CreatedAt.ToLocalTime())</span>
+                    <button class="ms-2" @onclick="() => BeginEdit(n)">Edit</button>
+                    <button class="ms-1" @onclick="() => Remove(n.Id)">Delete</button>
+                }
+            </li>
+        }
+    </ul>
+}
+
+<div class="mt-2">
+    <button disabled="@(_currentPage == 1)" @onclick="Prev">Prev</button>
+    <span class="mx-2">@($"Page {_currentPage} / {MaxPage}")</span>
+    <button disabled="@(_currentPage == MaxPage)" @onclick="Next">Next</button>
+</div>
+
+@code {
+    private List<NoteDto>? _items;
+    private string _newTitle = "";
+    private string? _search;
+    private int _currentPage = 1;
+    private int _pageSize = 10;
+    private int _total;
+    private int MaxPage => Math.Max(1, (int)Math.Ceiling(_total / (double)_pageSize));
+
+    private string? _editId;
+    private string _editTitle = "";
+
+    protected override async Task OnInitializedAsync() => await Load(1);
+
+    private async Task Load(int page)
+    {
+        _currentPage = Math.Max(1, page);
+        var res = await Api.GetPageAsync(_currentPage, _pageSize, _search);
+        _items = res.Items.ToList();
+        _total = res.Total;
+    }
+
+    private async Task Add()
+    {
+        if (string.IsNullOrWhiteSpace(_newTitle)) return;
+        await Api.CreateAsync(_newTitle.Trim());
+        _newTitle = "";
+        await Load(1);
+    }
+
+    private void BeginEdit(NoteDto n) { _editId = n.Id; _editTitle = n.Title; }
+    private void CancelEdit() { _editId = null; _editTitle = ""; }
+
+    private async Task SaveTitle(string id)
+    {
+        if (string.IsNullOrWhiteSpace(_editTitle)) return;
+        await Api.UpdateTitleAsync(id, _editTitle.Trim());
+        _editId = null;
+        await Load(_currentPage);
+    }
+
+    private async Task Toggle(string id, bool done)
+    {
+        await Api.ToggleDoneAsync(id, done);
+        await Load(_currentPage);
+    }
+
+    private async Task Remove(string id)
+    {
+        await Api.DeleteAsync(id);
+        await Load(_currentPage);
+    }
+
+    private Task Prev() => Load(_currentPage - 1);
+    private Task Next() => Load(_currentPage + 1);
+}

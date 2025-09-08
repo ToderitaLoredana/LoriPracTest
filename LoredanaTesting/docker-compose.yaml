@@ -1,0 +1,30 @@
+# ~/RiderProjects/LoredanaTesting/docker-compose.yml
+services:
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: app
+      MONGO_INITDB_ROOT_PASSWORD: devpass
+    volumes:
+      - mongo-data:/data/db
+
+  api:
+    build:
+      context: ../LoredanaTesting.Api    # relative to the ROOT
+    environment:
+      Mongo__ConnectionString: mongodb://app:devpass@mongo:27017/?authSource=admin
+      Mongo__Database: appdb
+      Cors__Origins: http://localhost:8080,http://localhost:5088
+    ports: ["5199:5199"]
+    depends_on: [mongo]
+
+  # optional: build the Blazor WASM container too
+  # web:
+  #   build:
+  #     context: ./LoredanaTesting
+  #   ports: ["8080:80"]
+  #   depends_on: [api]
+
+volumes:
+  mongo-data:
